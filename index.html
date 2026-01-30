@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ChatFlow AI - Production Platform</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-slate-900">
+    <div id="app"></div>
+
+    <script>
+        // Supabase Configuration
+        const SUPABASE_URL = 'https://dssztbncyjnomwwycmra.supabase.co'
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRzc3p0Ym5jeWpub213d3ljbXJhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk3MzIwNDMsImV4cCI6MjA4NTMwODA0M30.LuZZL3EQ2CnQQsxEwt7Pf24hPY5aFnHl1gYq4PlmJxM'
+        
+        const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+
+        // State
+        let state = {
+            view: 'landing', // landing, login, signup, dashboard, builder
+            user: null,
+            agents: [],
+            builderStep: 1,
+            builderData: {
+                platform: null,
+                goal: null,
+                businessName: ''
+            }
+        }
+
+        // Check auth on load
+        async function init() {
+            const { data: { user } } = await supabase.auth.getUser()
+            if (user) {
+                state.user = user
+                if (window.location.hash === '#dashboard' || window.location.hash === '#builder') {
+                    state.view = window.location.hash.slice(1)
+                } else {
+                    state.view = 'dashboard'
+                }
+                await loadAgents()
+            }
+            render()
+        }
+
+        // Auth functions
+        async function signup(email, password) {
+            const { data, error } = await supabase.auth.signUp({ email, password })
+            if (error) {
+                alert('Error: ' + error.message)
+            } else {
+                state.user = data.user
+                state.view = 'dashboard'
+                render()
+            }
+        }
+
+        async function login(email, password) {
+            const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+            if (error) {
+                alert('Error: ' + error.message)
+            } else {
+                state.user = data.user
+                state.view = 'dashboard'
+                await loadAgents()
+                render()
+            }
+        }
+
+        async function logout() {
+            await supabase.auth.signOut()
+            state.user = null
+            state.view = 'landing'
+            state.agents = []
+            render()
+        }
+
+        // Agent functions
+        async function loadAgents() {
+            const { data } = await supabase
+                .from('agents')
+                .select('*')
+                .order('created_at', { ascending: false })
+            
+            if (data) state.agents = data
+        }
+
+        async function createAgent() {
+            const { platform, goal, businessName } = state.builderData
+            
+            const { error } = await supabase.from('agents').insert([{
+                name: `${platform} ${goal} Agent`,
+                platform: platform,
+                goal: goal,
+                business_name: businessName,
+                status: 'active'
+            }])
+
+            if (!error) {
+                state.view = 'dashboard'
+                state.builderStep = 1
+                state.builderData = { platform: null, goal: null, businessName: '' }
+                await loadAgents()
+                render()
+            } else {
+                alert('Error creating agent: ' + error.message)
+            }
+        }
+
+        // Render functions
+        function render() {
+            const app = document.getElementById('app')
+            
+            switch(state.view) {
+                case 'landing':
+                    app.innerHTML = renderLanding()
+                    break
+                case 'login':
+                    app.innerHTML = renderLogin()
+                    break
+                case 'signup':
+                    app.innerHTML = renderSignup()
+                    break
+                case 'dashboard':
+                    app.innerHTML = renderDashboard()
+                    break
+                case 'builder':
+                    app.innerHTML = renderBuilder()
+                    break
+            }
+
+            attachEventListeners()
+        }
+
+        function renderLanding() {
+            return `
+                <div class="min-h-screen bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900 text-white">
+                    <nav class="border-b border-slate-700/50 backdrop-blur-sm bg-slate-900/50 sticky top-0 z-50">
+                        <div class="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
+                            <div class="flex items-center gap-2">
+                                <div class="w-8 h-8 bg-blue-400 rounded-lg"></div>
+                                <span class="text-2xl font-bold">ChatFlow AI</span>
+                            </div>
+                            <div class="flex gap-4">
+                                <button onclick="goTo('login')" class="border-2 border-slate-600 hover:border-slate-500 px-6 py-2 rounded-lg font-semibold transition">
+                                    Sign In
+                                </button>
+                                <button onclick="goTo('signup')" class="bg-blue-500 hover:bg-blue-600 px-6 py-2 rounded-lg font-semibold transition">
+                                    Get Started
+                                </button>
+                            </div>
+                        </div>
+                    </nav>
+
+                    <section class="max-w-7xl mx-auto px-6 py-20 text-center">
+                        <div class="inline-block bg-red-500/10 border border-red-500/30 rounded-full px-4 py-2 mb-6">
+                            <span class="text-red-400 font-semibold">ManyChat's Biggest Threat</span>
+                        </div>
+                        
+                        <h1 class="text-6xl font-bold mb-6 leading-tight">
+                            Stop Using <span class="text-red-400">Robotic Chatbots</span>.<br/>
+                            Start Using <span class="text-blue-400">Conversational AI Agents</span>.
+                        </h1>
+                        
+                        <p class="text-xl text-slate-300 mb-10 max-w-3xl mx-auto">
+                            ChatFlow AI replaces rigid, script-based chatbots with intelligent AI agents that understand intent, 
+                            hold natural conversations, and actually close deals.
+                        </p>
+                        
+                        <button onclick="goTo('signup')" class="bg-blue-500 hover:bg-blue-600 px-8 py-4 rounded-lg font-semibold text-lg transition">
+                            Build Your Agent →
+                        </button>
+                    </section>
+
+                    <section class="bg-slate-800/50 py-20">
+                        <div class="max-w-6xl mx-auto px-6">
+                            <h2 class="text-4xl font-bold text-center mb-16">Why ChatFlow AI</h2>
+                            <div class="grid md:grid-cols-3 gap-8">
+                                <div class="bg-slate-800 border border-slate-700 rounded-xl p-6">
+                                    <div class="text-5xl mb-4">⚡</div>
+                                    <h3 class="text-xl font-bold mb-2">Intent Detection</h3>
+                                    <p class="text-slate-400">Understands what customers want, not just keywords</p>
+                                </div>
+                                <div class="bg-slate-800 border border-slate-700 rounded-xl p-6">
+                                    <div class="text-5xl mb-4">💬</div>
+                                    <h3 class="text-xl font-bold mb-2">Natural Conversations</h3>
+                                    <p class="text-slate-400">No forced buttons or rigid scripts</p>
+                                </div>
+                                <div class="bg-slate-800 border border-slate-700 rounded-xl p-6">
+                                    <div class="text-5xl mb-4">🎯</div>
+                                    <h3 class="text-xl font-bold mb-2">Built to Convert</h3>
+                                    <p class="text-slate-400">Qualifies leads and drives sales automatically</p>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <footer class="bg-slate-900 border-t border-slate-800 py-12 text-center text-slate-400">
+                        <p>© 2025 ChatFlow AI. All rights reserved.</p>
+                    </footer>
+                </div>
+            `
+        }
+
+        function renderLogin() {
+            return `
+                <div class="min-h-screen bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900 text-white flex items-center justify-center p-6">
+                    <div class="w-full max-w-md">
+                        <div class="text-center mb-8">
+                            <div class="flex items-center justify-center gap-2 mb-6">
+                                <div class="w-10 h-10 bg-blue-400 rounded-lg"></div>
+                                <span class="text-3xl font-bold">ChatFlow AI</span>
+                            </div>
+                            <h1 class="text-3xl font-bold mb-2">Welcome Back</h1>
+                            <p class="text-slate-400">Sign in to your account</p>
+                        </div>
+
+                        <form id="loginForm" class="space-y-6">
+                            <div>
+                                <label class="block text-sm font-semibold mb-2">Email</label>
+                                <input type="email" id="loginEmail" required
+                                    class="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-blue-500 transition">
+                            </div>
+
+                            <div>
+                                <label class="block text-sm font-semibold mb-2">Password</label>
+                                <input type="password" id="loginPassword" required
+                                    class="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-blue-500 transition">
+                            </div>
+
+                            <button type="submit" class="w-full bg-blue-500 hover:bg-blue-600 py-3 rounded-lg font-semibold transition">
+                                Sign In
+                            </button>
+                        </form>
+
+                        <p class="text-center text-slate-400 mt-6">
+                            Don't have an account? 
+                            <button onclick="goTo('signup')" class="text-blue-400 hover:text-blue-300 font-semibold">
+                                Sign up
+                            </button>
+                        </p>
+                    </div>
+                </div>
+            `
+        }
+
+        function renderSignup() {
+            return `
+                <div class="min-h-screen bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900 text-white flex items-center justify-center p-6">
+                    <div class="w-full max-w-md">
+                        <div class="text-center mb-8">
+                            <div class="flex items-center justify-center gap-2 mb-6">
+                                <div class="w-10 h-10 bg-blue-400 rounded-lg"></div>
+                                <span class="text-3xl font-bold">ChatFlow AI</span>
+                            </div>
+                            <h1 class="text-3xl font-bold mb-2">Create Account</h1>
+                            <p class="text-slate-400">Start building AI agents today</p>
+                        </div>
+
+                        <form id="signupForm" class="space-y-6">
+                            <div>
+                                <label class="block text-sm font-semibold mb-2">Email</label>
+                                <input type="email" id="signupEmail" required
+                                    class="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-blue-500 transition">
+                            </div>
+
+                            <div>
+                                <label class="block text-sm font-semibold mb-2">Password</label>
+                                <input type="password" id="signupPassword" required minlength="6"
+                                    class="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-blue-500 transition">
+                                <p class="text-xs text-slate-500 mt-1">At least 6 characters</p>
+                            </div>
+
+                            <button type="submit" class="w-full bg-blue-500 hover:bg-blue-600 py-3 rounded-lg font-semibold transition">
+                                Create Account
+                            </button>
+                        </form>
+
+                        <p class="text-center text-slate-400 mt-6">
+                            Already have an account? 
+                            <button onclick="goTo('login')" class="text-blue-400 hover:text-blue-300 font-semibold">
+                                Sign in
+                            </button>
+                        </p>
+                    </div>
+                </div>
+            `
+        }
+
+        function renderDashboard() {
+            return `
+                <div class="min-h-screen bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900 text-white">
+                    <nav class="border-b border-slate-700 bg-slate-900/50">
+                        <div class="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
+                            <div class="flex items-center gap-2">
+                                <div class="w-8 h-8 bg-blue-400 rounded-lg"></div>
+                                <span class="text-2xl font-bold">ChatFlow AI</span>
+                            </div>
+                            <button onclick="logout()" class="text-slate-400 hover:text-white transition">
+                                Logout
+                            </button>
+                        </div>
+                    </nav>
+
+                    <div class="max-w-7xl mx-auto px-6 py-12">
+                        <div class="flex justify-between items-center mb-8">
+                            <div>
+                                <h1 class="text-4xl font-bold mb-2">Dashboard</h1>
+                                <p class="text-slate-400">Welcome back, ${state.user?.email}</p>
+                            </div>
+                            <button onclick="goTo('builder')" class="bg-blue-500 hover:bg-blue-600 px-6 py-3 rounded-lg font-semibold transition">
+                                + Create Agent
+                            </button>
+                        </div>
+
+                        ${state.agents.length === 0 ? `
+                            <div class="text-center py-20">
+                                <div class="text-6xl mb-4">🤖</div>
+                                <h3 class="text-2xl font-bold mb-2">No agents yet</h3>
+                                <p class="text-slate-400 mb-6">Create your first AI agent to get started!</p>
+                                <button onclick="goTo('builder')" class="bg-blue-500 hover:bg-blue-600 px-8 py-3 rounded-lg font-semibold transition">
+                                    Build Your First Agent
+                                </button>
+                            </div>
+                        ` : `
+                            <div class="grid md:grid-cols-3 gap-6">
+                                ${state.agents.map(agent => `
+                                    <div class="bg-slate-800/50 border border-slate-700 rounded-xl p-6 hover:border-blue-500/50 transition">
+                                        <h3 class="text-xl font-bold mb-2">${agent.name}</h3>
+                                        <p class="text-slate-400 text-sm mb-4 capitalize">${agent.platform}</p>
+                                        <div class="flex items-center gap-2 mb-4">
+                                            <span class="text-xs px-3 py-1 bg-green-500/20 border border-green-500/30 text-green-400 rounded-full">
+                                                ${agent.status || 'active'}
+                                            </span>
+                                        </div>
+                                        <p class="text-slate-500 text-sm">${agent.business_name || ''}</p>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        `}
+                    </div>
+                </div>
+            `
+        }
+
+        function renderBuilder() {
+            const platforms = [
+                { id: 'instagram', name: 'Instagram', emoji: '📱' },
+                { id: 'facebook', name: 'Facebook', emoji: '💬' },
+                { id: 'whatsapp', name: 'WhatsApp', emoji: '📲' }
+            ]
+
+            const goals = [
+                { id: 'answer-dms', name: 'Answer DMs', emoji: '💬' },
+                { id: 'book-appointments', name: 'Book Appointments', emoji: '📅' },
+                { id: 'qualify-leads', name: 'Qualify Leads', emoji: '🎯' },
+                { id: 'support', name: 'Customer Support', emoji: '🛟' }
+            ]
+
+            let stepContent = ''
+
+            if (state.builderStep === 1) {
+                stepContent = `
+                    <h2 class="text-2xl font-bold mb-6 text-center">Choose Platform</h2>
+                    <div class="grid md:grid-cols-3 gap-6">
+                        ${platforms.map(p => `
+                            <button onclick="selectPlatform('${p.id}')" class="p-8 rounded-xl border-2 border-slate-700 hover:border-blue-500 hover:bg-blue-500/10 transition">
+                                <div class="text-5xl mb-4">${p.emoji}</div>
+                                <div class="font-bold text-lg">${p.name}</div>
+                            </button>
+                        `).join('')}
+                    </div>
+                `
+            } else if (state.builderStep === 2) {
+                stepContent = `
+                    <h2 class="text-2xl font-bold mb-6 text-center">Choose Goal</h2>
+                    <div class="grid md:grid-cols-2 gap-6 mb-6">
+                        ${goals.map(g => `
+                            <button onclick="selectGoal('${g.id}')" class="p-6 rounded-xl border-2 border-slate-700 text-left hover:border-blue-500 hover:bg-blue-500/10 transition">
+                                <div class="text-4xl mb-2">${g.emoji}</div>
+                                <div class="font-bold">${g.name}</div>
+                            </button>
+                        `).join('')}
+                    </div>
+                    <button onclick="builderBack()" class="px-6 py-2 border-2 border-slate-600 rounded-lg hover:border-slate-500 transition">
+                        ← Back
+                    </button>
+                `
+            } else if (state.builderStep === 3) {
+                stepContent = `
+                    <div class="max-w-md mx-auto">
+                        <h2 class="text-2xl font-bold mb-6 text-center">Business Details</h2>
+                        <div class="space-y-6">
+                            <div>
+                                <label class="block mb-2 font-semibold">Business Name</label>
+                                <input type="text" id="businessName" value="${state.builderData.businessName}"
+                                    class="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-blue-500 transition"
+                                    placeholder="Enter your business name">
+                            </div>
+
+                            <div class="bg-slate-800/50 border border-slate-700 rounded-lg p-4">
+                                <p class="text-sm text-slate-400 mb-2">Agent Summary:</p>
+                                <p class="text-white"><strong>Platform:</strong> ${state.builderData.platform}</p>
+                                <p class="text-white"><strong>Goal:</strong> ${state.builderData.goal}</p>
+                            </div>
+
+                            <button onclick="finishAgent()" class="w-full bg-blue-500 hover:bg-blue-600 py-3 rounded-lg font-semibold transition">
+                                🚀 Create Agent
+                            </button>
+
+                            <button onclick="builderBack()" class="w-full px-6 py-2 border-2 border-slate-600 rounded-lg hover:border-slate-500 transition">
+                                ← Back
+                            </button>
+                        </div>
+                    </div>
+                `
+            }
+
+            return `
+                <div class="min-h-screen bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900 text-white">
+                    <nav class="border-b border-slate-700 bg-slate-900/50">
+                        <div class="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
+                            <div class="flex items-center gap-2">
+                                <div class="w-8 h-8 bg-blue-400 rounded-lg"></div>
+                                <span class="text-2xl font-bold">ChatFlow AI</span>
+                            </div>
+                            <button onclick="goTo('dashboard')" class="text-slate-400 hover:text-white transition">
+                                Exit Builder
+                            </button>
+                        </div>
+                    </nav>
+
+                    <div class="max-w-4xl mx-auto px-6 py-12">
+                        <div class="text-center mb-12">
+                            <h1 class="text-4xl font-bold mb-4">Build Your AI Agent</h1>
+                            <p class="text-slate-400">Step ${state.builderStep} of 3</p>
+                        </div>
+
+                        ${stepContent}
+                    </div>
+                </div>
+            `
+        }
+
+        // Event listeners
+        function attachEventListeners() {
+            const loginForm = document.getElementById('loginForm')
+            if (loginForm) {
+                loginForm.addEventListener('submit', (e) => {
+                    e.preventDefault()
+                    const email = document.getElementById('loginEmail').value
+                    const password = document.getElementById('loginPassword').value
+                    login(email, password)
+                })
+            }
+
+            const signupForm = document.getElementById('signupForm')
+            if (signupForm) {
+                signupForm.addEventListener('submit', (e) => {
+                    e.preventDefault()
+                    const email = document.getElementById('signupEmail').value
+                    const password = document.getElementById('signupPassword').value
+                    signup(email, password)
+                })
+            }
+
+            const businessNameInput = document.getElementById('businessName')
+            if (businessNameInput) {
+                businessNameInput.addEventListener('input', (e) => {
+                    state.builderData.businessName = e.target.value
+                })
+            }
+        }
+
+        // Navigation
+        function goTo(view) {
+            state.view = view
+            render()
+        }
+
+        function selectPlatform(platform) {
+            state.builderData.platform = platform
+            state.builderStep = 2
+            render()
+        }
+
+        function selectGoal(goal) {
+            state.builderData.goal = goal
+            state.builderStep = 3
+            render()
+        }
+
+        function builderBack() {
+            state.builderStep--
+            render()
+        }
+
+        function finishAgent() {
+            if (!state.builderData.businessName.trim()) {
+                alert('Please enter a business name')
+                return
+            }
+            createAgent()
+        }
+
+        // Make functions global
+        window.goTo = goTo
+        window.login = login
+        window.signup = signup
+        window.logout = logout
+        window.selectPlatform = selectPlatform
+        window.selectGoal = selectGoal
+        window.builderBack = builderBack
+        window.finishAgent = finishAgent
+
+        // Initialize
+        init()
+    </script>
+</body>
+</html>
